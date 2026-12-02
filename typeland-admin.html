@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل مدیریت | تایپ‌لند</title>
+<style>
+:root{--navy:#123b70;--blue:#2678d9;--bg:#f3f6fb;--line:#e4eaf2;--ink:#17263c;--muted:#718096;--green:#159568}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif;line-height:1.8}
+header{background:var(--navy);color:#fff;padding:18px 22px}.head{max-width:1180px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-weight:900;font-size:23px}.brand span{color:#8fc2ff}.head small{color:#d5e6fa}
+main{max-width:1180px;margin:26px auto;padding:0 18px 50px}.intro{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}h1{font-size:23px;margin:0}.muted{color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:18px}.stat,.box{background:#fff;border:1px solid var(--line);border-radius:15px;padding:17px}.stat small{color:var(--muted);font-size:12px}.stat strong{display:block;font-size:25px;margin-top:5px}
+.box{padding:18px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:15px}.toolbar input,.toolbar select{border:1px solid var(--line);border-radius:9px;padding:10px;background:#fff;font:inherit;min-width:150px}.toolbar input{flex:1}
+button{border:0;border-radius:9px;padding:10px 14px;font:inherit;cursor:pointer;background:var(--blue);color:#fff}.secondary{background:#edf4fc;color:var(--navy)}.danger{background:#fff0f0;color:#b42318}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right;padding:12px 10px;border-bottom:1px solid #edf0f5;font-size:12px}th{color:var(--muted);font-weight:bold;background:#fafbfd}
+.status{border:1px solid var(--line);border-radius:8px;padding:6px;background:#fff;font:inherit;font-size:11px}.empty{text-align:center;padding:35px;color:var(--muted)}
+.actions{display:flex;gap:6px;align-items:center}.actions button{padding:6px 9px;font-size:11px}
+.note{margin-top:15px;background:#fff8e8;border:1px solid #f4dfae;border-radius:10px;padding:12px;color:#795b17;font-size:11px}
+.modal{display:none;position:fixed;inset:0;background:#10243b88;padding:20px;align-items:center;justify-content:center}.modal.show{display:flex}.dialog{background:white;border-radius:15px;padding:22px;max-width:520px;width:100%;max-height:85vh;overflow:auto}.dialog h2{margin-top:0;font-size:18px}.detail{font-size:13px;padding:8px 0;border-bottom:1px solid #eee;overflow-wrap:anywhere}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px}
+@media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.head small{display:none}}
+</style></head>
+<body>
+<header><div class="head"><div class="brand">تایپ<span>‌لند</span> | مدیریت</div><small>داشبورد مدیریت سفارش‌ها</small></div></header>
+<main>
+<div class="intro"><div><h1>مدیریت سفارش‌ها</h1><div class="muted">مشاهده، پیگیری و تغییر وضعیت سفارش‌های ثبت‌شده</div></div><div class="actions"><button class="secondary" onclick="exportCSV()">خروجی CSV</button><button onclick="loadOrders()">به‌روزرسانی</button></div></div>
+<section class="stats">
+<div class="stat"><small>کل سفارش‌ها</small><strong id="all">۰</strong></div>
+<div class="stat"><small>در انتظار بررسی</small><strong id="pending">۰</strong></div>
+<div class="stat"><small>در حال انجام</small><strong id="working">۰</strong></div>
+<div class="stat"><small>تکمیل‌شده</small><strong id="done">۰</strong></div>
+</section>
+<section class="box">
+<div class="toolbar">
+<input id="search" placeholder="جست‌وجو با کد، نام یا شماره تماس..." oninput="render()">
+<select id="filter" onchange="render()"><option value="">همه وضعیت‌ها</option><option>در انتظار بررسی</option><option>در حال انجام</option><option>تکمیل‌شده</option><option>لغوشده</option></select>
+</div>
+<div class="table-wrap"><table><thead><tr><th>کد پیگیری</th><th>مشتری</th><th>خدمت</th><th>مبلغ تخمینی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="empty" id="empty">هنوز سفارشی در این مرورگر پیدا نشد.</div>
+</section>
+<div class="note">این پنل نسخه آزمایشی است و سفارش‌ها را از حافظه محلی همان مرورگر می‌خواند. برای استفاده واقعی و مدیریت سفارش‌های مشتریان از دستگاه‌های مختلف، باید سایت به سرور و پایگاه داده متصل شود. فایل‌های آپلودشده نیز در این نسخه ذخیره یا قابل دریافت نیستند.</div>
+</main>
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()"><div class="dialog"><h2>جزئیات سفارش</h2><div id="detailsView"></div><div class="dialog-actions"><button class="secondary" onclick="closeModal()">بستن</button></div></div></div>
+<script>
+const KEY='typeland_orders';
+let orders=[];
+function read(){try{orders=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){orders=[]}orders=orders.map(o=>({...o,status:o.status||'در انتظار بررسی'}));}
+function save(){localStorage.setItem(KEY,JSON.stringify(orders));}
+function fa(n){return Number(n||0).toLocaleString('fa-IR')}
+function loadOrders(){read();render()}
+function render(){
+ const q=document.getElementById('search').value.trim().toLowerCase(), f=document.getElementById('filter').value;
+ document.getElementById('all').textContent=fa(orders.length);
+ document.getElementById('pending').textContent=fa(orders.filter(o=>o.status==='در انتظار بررسی').length);
+ document.getElementById('working').textContent=fa(orders.filter(o=>o.status==='در حال انجام').length);
+ document.getElementById('done').textContent=fa(orders.filter(o=>o.status==='تکمیل‌شده').length);
+ const filtered=orders.filter(o=>(!f||o.status===f)&&[o.code,o.customer,o.phone,o.service].join(' ').toLowerCase().includes(q));
+ const body=document.getElementById('rows');body.innerHTML='';
+ document.getElementById('empty').style.display=filtered.length?'none':'block';
+ filtered.slice().reverse().forEach(o=>{
+  const tr=document.createElement('tr');
+  const cells=[o.code,o.customer,o.service,o.estimatedTotal||'—'];
+  cells.forEach(v=>{const td=document.createElement('td');td.textContent=v||'—';tr.appendChild(td)});
+  const statusTd=document.createElement('td'),sel=document.createElement('select');sel.className='status';
+  ['در انتظار بررسی','در حال انجام','تکمیل‌شده','لغوشده'].forEach(s=>{const op=document.createElement('option');op.value=s;op.textContent=s;op.selected=s===o.status;sel.appendChild(op)});
+  sel.addEventListener('change',()=>{const item=orders.find(x=>x.code===o.code);if(item){item.status=sel.value;save();render()}});
+  statusTd.appendChild(sel);tr.appendChild(statusTd);
+  const act=document.createElement('td'),wrap=document.createElement('div');wrap.className='actions';
+  const view=document.createElement('button');view.className='secondary';view.textContent='جزئیات';view.onclick=()=>showDetails(o.code);
+  const del=document.createElement('button');del.className='danger';del.textContent='حذف';del.onclick=()=>{if(confirm('این سفارش از حافظه همین مرورگر حذف شود؟')){orders=orders.filter(x=>x.code!==o.code);save();render()}};
+  wrap.append(view,del);act.appendChild(wrap);tr.appendChild(act);body.appendChild(tr);
+ });
+}
+function showDetails(code){
+ const o=orders.find(x=>x.code===code);if(!o)return;
+ const data=[['کد پیگیری',o.code],['نام مشتری',o.customer],['شماره تماس',o.phone],['ایمیل',o.email],['خدمت',o.service],['تعداد صفحات',o.pages],['زمان تحویل',o.speed],['مبلغ تخمینی',o.estimatedTotal],['نام فایل',o.fileName],['توضیحات',o.details],['تاریخ ثبت',o.createdAt],['وضعیت',o.status]];
+ const box=document.getElementById('detailsView');box.innerHTML='';
+ data.forEach(([k,v])=>{if(v===undefined||v===null||v==='')return;const row=document.createElement('div');row.className='detail';const b=document.createElement('b');b.textContent=k+' : ';row.append(b,document.createTextNode(String(v)));box.appendChild(row)});
+ document.getElementById('modal').classList.add('show');
+}
+function closeModal(){document.getElementById('modal').classList.remove('show')}
+function exportCSV(){
+ if(!orders.length){alert('سفارشی برای خروجی گرفتن وجود ندارد.');return}
+ const cols=['code','customer','phone','service','pages','speed','estimatedTotal','status','details','createdAt'];
+ const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const csv='\uFEFF'+[cols.join(','),...orders.map(o=>cols.map(c=>quote(o[c])).join(','))].join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='typeland-orders.csv';a.click();URL.revokeObjectURL(a.href);
+}
+loadOrders();
+</script></body></html>
